@@ -17,6 +17,21 @@ import { api } from "@/src/api";
 import { useAuth } from "@/src/auth-context";
 import { COLORS, RADIUS, SPACING, FONTS, LANGUAGES, MODE_META } from "@/src/theme";
 
+type SubStatus = "active" | "trialing" | "expired" | "none" | undefined;
+type IoniconName = keyof typeof Ionicons.glyphMap;
+
+function tierIconName(status: SubStatus): IoniconName {
+  if (status === "active") return "diamond";
+  if (status === "trialing") return "sparkles";
+  return "person";
+}
+
+function tierLabel(status: SubStatus): string {
+  if (status === "active") return "PREMIUM";
+  if (status === "trialing") return "FREE TRIAL";
+  return "FREE";
+}
+
 export default function ProfileTab() {
   const router = useRouter();
   const { user, subscription, signOut, updateUserLocal, isPremium } = useAuth();
@@ -117,13 +132,7 @@ export default function ProfileTab() {
               ]}
             >
               <Ionicons
-                name={
-                  subscription?.status === "active"
-                    ? "diamond"
-                    : subscription?.status === "trialing"
-                    ? "sparkles"
-                    : "person"
-                }
+                name={tierIconName(subscription?.status)}
                 size={11}
                 color={isPremium ? COLORS.gold : COLORS.textSecondary}
               />
@@ -133,11 +142,7 @@ export default function ProfileTab() {
                   isPremium && { color: COLORS.gold },
                 ]}
               >
-                {subscription?.status === "active"
-                  ? "PREMIUM"
-                  : subscription?.status === "trialing"
-                  ? "FREE TRIAL"
-                  : "FREE"}
+                {tierLabel(subscription?.status)}
               </Text>
             </View>
           </View>
@@ -160,13 +165,15 @@ export default function ProfileTab() {
                   <Text style={styles.optionTitle}>{l.name}</Text>
                   <Text style={styles.optionSub}>{l.native}</Text>
                 </View>
-                {busy === `lang-${l.code}` ? (
-                  <ActivityIndicator size="small" color={COLORS.terracotta} />
-                ) : selected ? (
-                  <Ionicons name="checkmark-circle" size={20} color={COLORS.terracotta} />
-                ) : (
-                  <View style={styles.radio} />
-                )}
+                {(() => {
+                  if (busy === `lang-${l.code}`) {
+                    return <ActivityIndicator size="small" color={COLORS.terracotta} />;
+                  }
+                  if (selected) {
+                    return <Ionicons name="checkmark-circle" size={20} color={COLORS.terracotta} />;
+                  }
+                  return <View style={styles.radio} />;
+                })()}
               </TouchableOpacity>
             );
           })}
@@ -198,12 +205,16 @@ export default function ProfileTab() {
                   <View style={styles.lockBadge}>
                     <Text style={styles.lockBadgeText}>PREMIUM</Text>
                   </View>
-                ) : busy === `mode-${m}` ? (
-                  <ActivityIndicator size="small" color={COLORS.terracotta} />
-                ) : selected ? (
-                  <Ionicons name="checkmark-circle" size={20} color={COLORS.terracotta} />
                 ) : (
-                  <View style={styles.radio} />
+                  (() => {
+                    if (busy === `mode-${m}`) {
+                      return <ActivityIndicator size="small" color={COLORS.terracotta} />;
+                    }
+                    if (selected) {
+                      return <Ionicons name="checkmark-circle" size={20} color={COLORS.terracotta} />;
+                    }
+                    return <View style={styles.radio} />;
+                  })()
                 )}
               </TouchableOpacity>
             );

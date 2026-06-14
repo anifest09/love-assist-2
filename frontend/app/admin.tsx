@@ -345,19 +345,28 @@ export default function AdminScreen() {
                 </View>
                 <View style={styles.userMetaCol}>
                   <Text style={styles.userTime}>{timeAgo(u.created_at)}</Text>
-                  {u.subscription_status === "premium" || u.subscription_status === "active" ? (
-                    <View style={[styles.statusPill, { backgroundColor: COLORS.neonPink }]}>
-                      <Text style={styles.statusPillText}>PREMIUM</Text>
-                    </View>
-                  ) : u.subscription_status === "trial" ? (
-                    <View style={[styles.statusPill, { backgroundColor: "rgba(139,92,246,0.30)" }]}>
-                      <Text style={[styles.statusPillText, { color: "#FFFFFF" }]}>TRIAL</Text>
-                    </View>
-                  ) : (
-                    <View style={[styles.statusPill, { backgroundColor: "rgba(255,255,255,0.10)" }]}>
-                      <Text style={[styles.statusPillText, { color: "rgba(255,255,255,0.7)" }]}>FREE</Text>
-                    </View>
-                  )}
+                  {(() => {
+                    const s = u.subscription_status;
+                    if (s === "premium" || s === "active") {
+                      return (
+                        <View style={[styles.statusPill, { backgroundColor: COLORS.neonPink }]}>
+                          <Text style={styles.statusPillText}>PREMIUM</Text>
+                        </View>
+                      );
+                    }
+                    if (s === "trial") {
+                      return (
+                        <View style={[styles.statusPill, { backgroundColor: "rgba(139,92,246,0.30)" }]}>
+                          <Text style={[styles.statusPillText, { color: "#FFFFFF" }]}>TRIAL</Text>
+                        </View>
+                      );
+                    }
+                    return (
+                      <View style={[styles.statusPill, { backgroundColor: "rgba(255,255,255,0.10)" }]}>
+                        <Text style={[styles.statusPillText, { color: "rgba(255,255,255,0.7)" }]}>FREE</Text>
+                      </View>
+                    );
+                  })()}
                 </View>
               </View>
             ))

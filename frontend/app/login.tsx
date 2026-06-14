@@ -99,9 +99,12 @@ export default function LoginScreen() {
     setBusy("google");
     try {
       try { await Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }
-      const redirectUrl = Platform.OS === "web"
-        ? (typeof window !== "undefined" ? window.location.origin + "/login" : "")
-        : Linking.createURL("login");
+      let redirectUrl: string;
+      if (Platform.OS === "web") {
+        redirectUrl = typeof window !== "undefined" ? window.location.origin + "/login" : "";
+      } else {
+        redirectUrl = Linking.createURL("login");
+      }
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
       if (Platform.OS === "web") { if (typeof window !== "undefined") window.location.href = authUrl; return; }
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);

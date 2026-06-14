@@ -64,6 +64,12 @@ const BENEFITS: { icon: keyof typeof import("@expo/vector-icons").Ionicons.glyph
 type Plan = { price: number; name: string; features: string[]; tagline: string };
 type PlansMap = { premium: Plan; exclusive: Plan };
 
+function ctaLabel(isTrial: boolean, trialOn: boolean, price: number): string {
+  if (isTrial) return `Upgrade · $${price.toFixed(2)}/mo`;
+  if (trialOn) return "Start 7-day free trial";
+  return `Subscribe · $${price.toFixed(2)}/mo`;
+}
+
 // ===== Sub-components (extracted from PremiumPaywall for clarity) =====
 
 function PlanPickerCards({
@@ -563,11 +569,7 @@ export default function PremiumPaywall() {
                   ) : (
                     <>
                       <Text style={styles.ctaBlackText}>
-                        {isTrial
-                          ? `Upgrade · $${displayPrice.toFixed(2)}/mo`
-                          : trialOn
-                            ? "Start 7-day free trial"
-                            : `Subscribe · $${displayPrice.toFixed(2)}/mo`}
+                        {ctaLabel(isTrial, trialOn, displayPrice)}
                       </Text>
                       <View style={styles.ctaArrow}>
                         <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
