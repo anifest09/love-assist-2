@@ -582,7 +582,7 @@ export default function OnboardingScreen() {
     const i = Math.round(e.nativeEvent.contentOffset.x / SCREEN_W);
     if (i !== idx) {
       setIdx(i);
-      try { Haptics.selectionAsync(); } catch {}
+      try { Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }
     }
   };
 
@@ -592,23 +592,23 @@ export default function OnboardingScreen() {
   };
 
   const goNext = async () => {
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch (e) { console.debug("silent", e); }
     if (idx < SLIDES.length - 1) {
       scrollRef.current?.scrollTo({ x: (idx + 1) * SCREEN_W, animated: true });
     } else {
-      try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+      try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch (e) { console.debug("silent", e); }
       await finish();
     }
   };
 
   const goBack = () => {
-    try { Haptics.selectionAsync(); } catch {}
+    try { Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }
     if (idx > 0) scrollRef.current?.scrollTo({ x: (idx - 1) * SCREEN_W, animated: true });
   };
 
   const goToSlide = (i: number) => {
     if (i === idx) return;
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch (e) { console.debug("silent", e); }
     scrollRef.current?.scrollTo({ x: i * SCREEN_W, animated: true });
   };
 

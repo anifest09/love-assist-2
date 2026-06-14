@@ -60,7 +60,7 @@ export default function FirstMessageScreen() {
   const tr = useTranslate(language);
 
   const switchInputMode = (m: InputMode) => {
-    try { Haptics.selectionAsync(); } catch {}
+    try { Haptics.selectionAsync(); } catch (e) { console.debug("haptics", e); }
     setInputMode(m);
     setSuggestions(null);
     setError(null);
@@ -353,7 +353,7 @@ export default function FirstMessageScreen() {
               inputMode === "bio" && !imageBase64 && { opacity: 0.55 },
               { marginTop: SPACING.xl },
             ]}
-            onPress={() => { try { Haptics.selectionAsync(); } catch {}; generate(); }}
+            onPress={() => { try { Haptics.selectionAsync(); } catch (e) { console.debug("haptics", e); }; generate(); }}
             disabled={loading || (inputMode === "bio" && !imageBase64)}
             activeOpacity={0.9}
             testID="first-generate"

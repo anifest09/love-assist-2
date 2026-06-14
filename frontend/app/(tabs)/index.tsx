@@ -42,7 +42,7 @@ export default function HomeTab() {
   const initial = (user?.name || "?").trim().charAt(0).toUpperCase();
 
   const tap = (path: string) => {
-    try { Haptics.selectionAsync(); } catch {}
+    try { Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }
     router.push(path as any);
   };
 

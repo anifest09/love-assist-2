@@ -131,7 +131,7 @@ export default function PremiumPaywall() {
 
   const onStartTrial = async () => {
     setBusy("trial"); setMsg(null); setMsgError(false);
-    try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+    try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch (e) { console.debug("silent", e); }
     try {
       await api.startTrial();
       await refresh();
@@ -143,7 +143,7 @@ export default function PremiumPaywall() {
 
   const launchRazorpay = async () => {
     setBusy("razorpay"); setMsg(null); setMsgError(false);
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("silent", e); }
     try {
       const res = await api.razorpayCreate({});
       setPay({ visible: true, url: res.short_url, simulated: res.simulated, gateway: "razorpay", ref: res.payment_link_id });
@@ -154,7 +154,7 @@ export default function PremiumPaywall() {
 
   const launchPayPal = async () => {
     setBusy("paypal"); setMsg(null); setMsgError(false);
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("silent", e); }
     try {
       const res = await api.paypalCreate({});
       setPay({ visible: true, url: res.approve_url, simulated: res.simulated, gateway: "paypal", ref: res.order_id });
@@ -462,7 +462,7 @@ export default function PremiumPaywall() {
           <View style={styles.testimonialBlock}>
             <View style={styles.starsRow}>
               {[0,1,2,3,4].map(i => (
-                <Ionicons key={i} name="star" size={14} color={COLORS.neonPink} />
+                <Ionicons key={`star-${i}`} name="star" size={14} color={COLORS.neonPink} />
               ))}
             </View>
             <Text style={styles.testimonialText}>

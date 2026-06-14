@@ -71,7 +71,7 @@ export default function HistoryTab() {
     setItems((arr) => (arr ? arr.filter((i) => i.id !== id) : arr));
     try {
       await api.deleteHistory(id);
-    } catch {}
+    } catch (e) { console.debug("silent", e); }
   };
 
   return (

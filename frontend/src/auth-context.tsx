@@ -66,7 +66,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       const data = await api.me();
       setUser(data.user);
       setSubscription(data.subscription);
-    } catch {
+    } catch (e) {
+      console.debug("auth refresh failed, clearing token", e);
       await clearToken();
       setUser(null);
       setSubscription(null);
@@ -116,7 +117,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const signOut = useCallback(async () => {
     try {
       await api.logout();
-    } catch {}
+    } catch (e) {
+      console.debug("logout best-effort failed", e);
+    }
     await clearToken();
     setUser(null);
     setSubscription(null);

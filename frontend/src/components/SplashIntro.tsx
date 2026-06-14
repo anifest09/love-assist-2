@@ -45,7 +45,7 @@ export default function SplashIntro({ onDone }: { onDone: () => void }) {
       exitOpacity.value = withTiming(0, { duration: 450, easing: Easing.in(Easing.cubic) }, (finished) => {
         if (finished) runOnJS(onDone)();
       });
-      try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+      try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch (e) { console.debug("haptics", e); }
     }, 1600);
 
     const pulse = setTimeout(() => {
@@ -59,7 +59,7 @@ export default function SplashIntro({ onDone }: { onDone: () => void }) {
       );
     }, 700);
 
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("haptics", e); }
 
     return () => { clearTimeout(t); clearTimeout(pulse); };
   }, [scale, opacity, heartScale, glowOpacity, ringScale, ringOpacity, exitOpacity, onDone]);

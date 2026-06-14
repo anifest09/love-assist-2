@@ -32,7 +32,7 @@ export const SuggestionCard: React.FC<Props> = ({
   const display = translatedText && translatedText.trim() ? translatedText : suggestion;
   const copy = async () => {
     await Clipboard.setStringAsync(display);
-    try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    try { await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch (e) { console.debug("silent", e); }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

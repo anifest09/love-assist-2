@@ -235,7 +235,7 @@ export default function ScreenshotScreen() {
 
           <TouchableOpacity
             style={[loading && { opacity: 0.6 }, (!imageBase64) && { opacity: 0.5 }, { marginTop: SPACING.xl }]}
-            onPress={() => { try { Haptics.selectionAsync(); } catch {}; generate(); }}
+            onPress={() => { try { Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }; generate(); }}
             disabled={loading || !imageBase64}
             activeOpacity={0.9}
             testID="screenshot-generate"
@@ -259,7 +259,7 @@ export default function ScreenshotScreen() {
               <Text style={styles.label}>REPLY IDEAS</Text>
               {suggestions.map((s, i) => (
                 <SuggestionCard
-                  key={i}
+                  key={`${i}-${(s || "").slice(0, 24)}`}
                   suggestion={s}
                   index={i}
                   testIDPrefix="screenshot"

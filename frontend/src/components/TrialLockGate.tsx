@@ -50,7 +50,7 @@ export function TrialLockGate() {
   const visible = isAccessLocked && !isPremiumScreen;
 
   const goPremium = () => {
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("silent", e); }
     router.push("/(tabs)/premium");
   };
 
@@ -118,7 +118,7 @@ export function TrialLockGate() {
 
           <TouchableOpacity
             onPress={async () => {
-              try { Haptics.selectionAsync(); } catch {}
+              try { Haptics.selectionAsync(); } catch (e) { console.debug("silent", e); }
               await signOut();
               router.replace("/login");
             }}

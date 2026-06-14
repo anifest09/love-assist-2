@@ -180,7 +180,7 @@ export default function SuggestScreen() {
 
           <TouchableOpacity
             style={[loading && { opacity: 0.6 }, { marginTop: SPACING.xl }]}
-            onPress={() => { try { Haptics.selectionAsync(); } catch {}; generate(); }}
+            onPress={() => { try { Haptics.selectionAsync(); } catch (e) { console.debug("haptics", e); }; generate(); }}
             disabled={loading}
             activeOpacity={0.9}
             testID="suggest-generate"
