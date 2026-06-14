@@ -61,6 +61,156 @@ const BENEFITS: { icon: keyof typeof import("@expo/vector-icons").Ionicons.glyph
   { icon: "shield-checkmark", t: "Private & encrypted" },
 ];
 
+type Plan = { price: number; name: string; features: string[]; tagline: string };
+type PlansMap = { premium: Plan; exclusive: Plan };
+
+// ===== Sub-components (extracted from PremiumPaywall for clarity) =====
+
+function PlanPickerCards({
+  plans,
+  selected,
+  onSelect,
+}: {
+  plans: PlansMap;
+  selected: "premium" | "exclusive";
+  onSelect: (p: "premium" | "exclusive") => void;
+}) {
+  return (
+    <View style={styles.planRow} testID="paywall-plan-selector">
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={() => onSelect("premium")}
+        style={[styles.planCard, selected === "premium" && styles.planCardActive]}
+        testID="paywall-plan-premium"
+      >
+        <View style={styles.planHeaderRow}>
+          <Text style={styles.planName}>{plans.premium.name}</Text>
+          {selected === "premium" && (
+            <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
+          )}
+        </View>
+        <View style={styles.planPriceRow}>
+          <Text style={styles.planPrice}>${plans.premium.price.toFixed(2)}</Text>
+          <Text style={styles.planPriceUnit}>/mo</Text>
+        </View>
+        <Text style={styles.planTagline} numberOfLines={2}>
+          {plans.premium.tagline}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={() => onSelect("exclusive")}
+        style={[styles.planCard, selected === "exclusive" && styles.planCardActive]}
+        testID="paywall-plan-exclusive"
+      >
+        <View style={styles.planBestPill}>
+          <Ionicons name="flame" size={9} color="#0A0A0F" />
+          <Text style={styles.planBestPillText}>EXCLUSIVE</Text>
+        </View>
+        <View style={styles.planHeaderRow}>
+          <Text style={styles.planName}>{plans.exclusive.name}</Text>
+          {selected === "exclusive" && (
+            <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
+          )}
+        </View>
+        <View style={styles.planPriceRow}>
+          <Text style={styles.planPrice}>${plans.exclusive.price.toFixed(2)}</Text>
+          <Text style={styles.planPriceUnit}>/mo</Text>
+        </View>
+        <Text style={styles.planTagline} numberOfLines={2}>
+          {plans.exclusive.tagline}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function AltPaymentButtons({
+  busy,
+  onRazorpay,
+  onPayPal,
+}: {
+  busy: "trial" | "razorpay" | "paypal" | null;
+  onRazorpay: () => void;
+  onPayPal: () => void;
+}) {
+  return (
+    <View style={{ marginTop: SPACING.md }}>
+      <View style={styles.orRow}>
+        <View style={styles.orLine} />
+        <Text style={styles.orText}>or pay directly</Text>
+        <View style={styles.orLine} />
+      </View>
+
+      <View style={styles.payRow}>
+        <TouchableOpacity
+          style={styles.payBtn}
+          onPress={onRazorpay}
+          disabled={busy !== null}
+          activeOpacity={0.9}
+          testID="paywall-razorpay"
+        >
+          <View style={[styles.payLogo, { backgroundColor: "#0c2451" }]}>
+            <Text style={styles.payLogoText}>R</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.payBtnTitle}>Razorpay</Text>
+            <Text style={styles.payBtnSub}>UPI · Cards · Wallets</Text>
+          </View>
+          {busy === "razorpay" ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.5)" />
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.payBtn}
+          onPress={onPayPal}
+          disabled={busy !== null}
+          activeOpacity={0.9}
+          testID="paywall-paypal"
+        >
+          <View style={[styles.payLogo, { backgroundColor: "#003087" }]}>
+            <Text style={styles.payLogoText}>P</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.payBtnTitle}>PayPal</Text>
+            <Text style={styles.payBtnSub}>Balance · Card · Pay in 4</Text>
+          </View>
+          {busy === "paypal" ? (
+            <ActivityIndicator color="#FFFFFF" size="small" />
+          ) : (
+            <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.5)" />
+          )}
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.secureRow}>
+        <Ionicons name="lock-closed" size={11} color="rgba(255,255,255,0.55)" />
+        <Text style={styles.secureText}>Secure checkout · sandbox preview activates Premium for testing</Text>
+      </View>
+    </View>
+  );
+}
+
+function Testimonial() {
+  return (
+    <View style={styles.testimonialBlock}>
+      <View style={styles.starsRow}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Ionicons key={`star-${i}`} name="star" size={14} color={COLORS.neonPink} />
+        ))}
+      </View>
+      <Text style={styles.testimonialText}>
+        &quot;LoveAssist gave me the words I didn&apos;t know I had. Conversations finally feel real.&quot;
+      </Text>
+      <Text style={styles.testimonialAuthor}>— Maya R., Premium member</Text>
+    </View>
+  );
+}
+
 export default function PremiumPaywall() {
   const { subscription, refresh } = useAuth();
   const [busy, setBusy] = useState<"trial" | "razorpay" | "paypal" | null>(null);
@@ -78,10 +228,7 @@ export default function PremiumPaywall() {
 
   // Two-tier plan selector. "exclusive" is the headline tier (includes IG + TikTok).
   const [selectedPlan, setSelectedPlan] = useState<"premium" | "exclusive">("exclusive");
-  const [plans, setPlans] = useState<{
-    premium: { price: number; name: string; features: string[]; tagline: string };
-    exclusive: { price: number; name: string; features: string[]; tagline: string };
-  } | null>(null);
+  const [plans, setPlans] = useState<PlansMap | null>(null);
 
   const status = subscription?.status ?? "none";
   const isPremium = status === "active";
@@ -316,53 +463,11 @@ export default function PremiumPaywall() {
 
               {/* Two-plan selector. Theme + colors match existing dark/violet sheet. */}
               {plans && !isPremium && (
-                <View style={styles.planRow} testID="paywall-plan-selector">
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={() => setSelectedPlan("premium")}
-                    style={[styles.planCard, selectedPlan === "premium" && styles.planCardActive]}
-                    testID="paywall-plan-premium"
-                  >
-                    <View style={styles.planHeaderRow}>
-                      <Text style={styles.planName}>{plans.premium.name}</Text>
-                      {selectedPlan === "premium" && (
-                        <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
-                      )}
-                    </View>
-                    <View style={styles.planPriceRow}>
-                      <Text style={styles.planPrice}>${plans.premium.price.toFixed(2)}</Text>
-                      <Text style={styles.planPriceUnit}>/mo</Text>
-                    </View>
-                    <Text style={styles.planTagline} numberOfLines={2}>
-                      {plans.premium.tagline}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={() => setSelectedPlan("exclusive")}
-                    style={[styles.planCard, selectedPlan === "exclusive" && styles.planCardActive]}
-                    testID="paywall-plan-exclusive"
-                  >
-                    <View style={styles.planBestPill}>
-                      <Ionicons name="flame" size={9} color="#0A0A0F" />
-                      <Text style={styles.planBestPillText}>EXCLUSIVE</Text>
-                    </View>
-                    <View style={styles.planHeaderRow}>
-                      <Text style={styles.planName}>{plans.exclusive.name}</Text>
-                      {selectedPlan === "exclusive" && (
-                        <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
-                      )}
-                    </View>
-                    <View style={styles.planPriceRow}>
-                      <Text style={styles.planPrice}>${plans.exclusive.price.toFixed(2)}</Text>
-                      <Text style={styles.planPriceUnit}>/mo</Text>
-                    </View>
-                    <Text style={styles.planTagline} numberOfLines={2}>
-                      {plans.exclusive.tagline}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+                <PlanPickerCards
+                  plans={plans}
+                  selected={selectedPlan}
+                  onSelect={setSelectedPlan}
+                />
               )}
 
               {/* Price row */}
@@ -481,78 +586,17 @@ export default function PremiumPaywall() {
 
               {/* Alt payment methods */}
               {!isPremium && (
-                <View style={{ marginTop: SPACING.md }}>
-                  <View style={styles.orRow}>
-                    <View style={styles.orLine} />
-                    <Text style={styles.orText}>or pay directly</Text>
-                    <View style={styles.orLine} />
-                  </View>
-
-                  <View style={styles.payRow}>
-                    <TouchableOpacity
-                      style={styles.payBtn}
-                      onPress={launchRazorpay}
-                      disabled={busy !== null}
-                      activeOpacity={0.9}
-                      testID="paywall-razorpay"
-                    >
-                      <View style={[styles.payLogo, { backgroundColor: "#0c2451" }]}>
-                        <Text style={styles.payLogoText}>R</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.payBtnTitle}>Razorpay</Text>
-                        <Text style={styles.payBtnSub}>UPI · Cards · Wallets</Text>
-                      </View>
-                      {busy === "razorpay" ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                      ) : (
-                        <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.5)" />
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={styles.payBtn}
-                      onPress={launchPayPal}
-                      disabled={busy !== null}
-                      activeOpacity={0.9}
-                      testID="paywall-paypal"
-                    >
-                      <View style={[styles.payLogo, { backgroundColor: "#003087" }]}>
-                        <Text style={styles.payLogoText}>P</Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.payBtnTitle}>PayPal</Text>
-                        <Text style={styles.payBtnSub}>Balance · Card · Pay in 4</Text>
-                      </View>
-                      {busy === "paypal" ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                      ) : (
-                        <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.5)" />
-                      )}
-                    </TouchableOpacity>
-                  </View>
-
-                  <View style={styles.secureRow}>
-                    <Ionicons name="lock-closed" size={11} color="rgba(255,255,255,0.55)" />
-                    <Text style={styles.secureText}>Secure checkout · sandbox preview activates Premium for testing</Text>
-                  </View>
-                </View>
+                <AltPaymentButtons
+                  busy={busy}
+                  onRazorpay={launchRazorpay}
+                  onPayPal={launchPayPal}
+                />
               )}
             </View>
           </View>
 
           {/* Testimonial */}
-          <View style={styles.testimonialBlock}>
-            <View style={styles.starsRow}>
-              {[0,1,2,3,4].map(i => (
-                <Ionicons key={`star-${i}`} name="star" size={14} color={COLORS.neonPink} />
-              ))}
-            </View>
-            <Text style={styles.testimonialText}>
-              &quot;LoveAssist gave me the words I didn&apos;t know I had. Conversations finally feel real.&quot;
-            </Text>
-            <Text style={styles.testimonialAuthor}>— Maya R., Premium member</Text>
-          </View>
+          <Testimonial />
         </Animated.ScrollView>
       </SafeAreaView>
 

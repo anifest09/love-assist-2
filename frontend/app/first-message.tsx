@@ -31,6 +31,97 @@ import * as Haptics from "expo-haptics";
 type Mode = "normal" | "flirty" | "exclusive";
 type InputMode = "text" | "bio";
 
+// ===== Sub-components (extracted from FirstMessageScreen for readability) =====
+
+function InputModeSegmented({
+  value,
+  onChange,
+}: {
+  value: InputMode;
+  onChange: (m: InputMode) => void;
+}) {
+  return (
+    <View style={styles.segmentRow}>
+      <TouchableOpacity
+        style={[styles.segment, value === "text" && styles.segmentActive]}
+        onPress={() => onChange("text")}
+        activeOpacity={0.85}
+        testID="first-segment-text"
+      >
+        <Ionicons
+          name="create-outline"
+          size={15}
+          color={value === "text" ? "#0A0A0F" : COLORS.textPrimary}
+        />
+        <Text style={[styles.segmentText, value === "text" && styles.segmentTextActive]}>
+          Describe them
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.segment, value === "bio" && styles.segmentActive]}
+        onPress={() => onChange("bio")}
+        activeOpacity={0.85}
+        testID="first-segment-bio"
+      >
+        <Ionicons
+          name="image-outline"
+          size={15}
+          color={value === "bio" ? "#0A0A0F" : COLORS.textPrimary}
+        />
+        <Text style={[styles.segmentText, value === "bio" && styles.segmentTextActive]}>
+          Upload bio
+        </Text>
+        <View style={styles.newPill}>
+          <Text style={styles.newPillText}>NEW</Text>
+        </View>
+      </TouchableOpacity>
+    </View>
+  );
+}
+
+function BioDropzone({
+  imageUri,
+  onPick,
+}: {
+  imageUri: string | null;
+  onPick: () => void;
+}) {
+  if (imageUri) {
+    return (
+      <View style={styles.previewWrap}>
+        <Image source={{ uri: imageUri }} style={styles.preview} resizeMode="contain" />
+        <TouchableOpacity
+          style={styles.changeBtn}
+          onPress={onPick}
+          testID="first-bio-change"
+          activeOpacity={0.85}
+        >
+          <Ionicons name="refresh" size={14} color={COLORS.textPrimary} />
+          <Text style={styles.changeText}>Replace</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+  return (
+    <TouchableOpacity
+      style={styles.dropzone}
+      onPress={onPick}
+      activeOpacity={0.85}
+      testID="first-bio-pick"
+    >
+      <View style={styles.dropIconWrap}>
+        <Ionicons name="image" size={26} color={COLORS.neonPink} />
+      </View>
+      <Text style={styles.dropTitle}>Upload their profile / bio</Text>
+      <Text style={styles.dropSub}>Hinge · Tinder · Bumble · Instagram</Text>
+      <View style={styles.dropHint}>
+        <Ionicons name="sparkles" size={11} color={COLORS.neonViolet} />
+        <Text style={styles.dropHintText}>AI reads prompts, interests &amp; photos</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export default function FirstMessageScreen() {
   const router = useRouter();
   const { user, isPremium } = useAuth();
@@ -203,41 +294,7 @@ export default function FirstMessageScreen() {
         >
           {/* Input mode toggle */}
           <Text style={styles.label}>HOW DO YOU WANT TO START?</Text>
-          <View style={styles.segmentRow}>
-            <TouchableOpacity
-              style={[styles.segment, inputMode === "text" && styles.segmentActive]}
-              onPress={() => switchInputMode("text")}
-              activeOpacity={0.85}
-              testID="first-segment-text"
-            >
-              <Ionicons
-                name="create-outline"
-                size={15}
-                color={inputMode === "text" ? "#0A0A0F" : COLORS.textPrimary}
-              />
-              <Text style={[styles.segmentText, inputMode === "text" && styles.segmentTextActive]}>
-                Describe them
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.segment, inputMode === "bio" && styles.segmentActive]}
-              onPress={() => switchInputMode("bio")}
-              activeOpacity={0.85}
-              testID="first-segment-bio"
-            >
-              <Ionicons
-                name="image-outline"
-                size={15}
-                color={inputMode === "bio" ? "#0A0A0F" : COLORS.textPrimary}
-              />
-              <Text style={[styles.segmentText, inputMode === "bio" && styles.segmentTextActive]}>
-                Upload bio
-              </Text>
-              <View style={styles.newPill}>
-                <Text style={styles.newPillText}>NEW</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
+          <InputModeSegmented value={inputMode} onChange={switchInputMode} />
 
           <Text style={styles.label}>MODE</Text>
           <ModeSelector
@@ -278,41 +335,7 @@ export default function FirstMessageScreen() {
           ) : (
             <Animated.View entering={FadeIn.duration(220)} key="bio-mode">
               <Text style={styles.label}>BIO SCREENSHOT</Text>
-              {imageUri ? (
-                <View style={styles.previewWrap}>
-                  <Image
-                    source={{ uri: imageUri }}
-                    style={styles.preview}
-                    resizeMode="contain"
-                  />
-                  <TouchableOpacity
-                    style={styles.changeBtn}
-                    onPress={pickBio}
-                    testID="first-bio-change"
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="refresh" size={14} color={COLORS.textPrimary} />
-                    <Text style={styles.changeText}>Replace</Text>
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={styles.dropzone}
-                  onPress={pickBio}
-                  activeOpacity={0.85}
-                  testID="first-bio-pick"
-                >
-                  <View style={styles.dropIconWrap}>
-                    <Ionicons name="image" size={26} color={COLORS.neonPink} />
-                  </View>
-                  <Text style={styles.dropTitle}>Upload their profile / bio</Text>
-                  <Text style={styles.dropSub}>Hinge · Tinder · Bumble · Instagram</Text>
-                  <View style={styles.dropHint}>
-                    <Ionicons name="sparkles" size={11} color={COLORS.neonViolet} />
-                    <Text style={styles.dropHintText}>AI reads prompts, interests &amp; photos</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
+              <BioDropzone imageUri={imageUri} onPick={pickBio} />
               {permissionDeniedHard && (
                 <TouchableOpacity
                   style={styles.settingsBtn}
