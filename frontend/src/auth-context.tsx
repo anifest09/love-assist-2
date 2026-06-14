@@ -19,6 +19,7 @@ export type User = {
 
 export type Subscription = {
   status: "none" | "trialing" | "active" | "expired";
+  tier?: "none" | "premium" | "exclusive";
   mode: "none" | "simulated" | "stripe";
   trial_end?: string | null;
   premium_until?: string | null;
@@ -40,6 +41,8 @@ type AuthContextType = {
   refresh: () => Promise<void>;
   updateUserLocal: (patch: Partial<User>) => void;
   isPremium: boolean;
+  /** True when the user has Exclusive-tier access (paid Exclusive OR currently on trial). */
+  isExclusive: boolean;
   /** Trial finished and no active subscription — features should hard-lock. */
   isAccessLocked: boolean;
   /** Days remaining in trial (0 if not on trial). */
@@ -132,6 +135,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const isPremium =
     subscription?.status === "trialing" || subscription?.status === "active";
 
+  // Exclusive access: trialing users get full Exclusive features as a teaser;
+  // otherwise only `status=active` with `tier=exclusive` counts.
+  const isExclusive =
+    subscription?.status === "trialing" ||
+    (subscription?.status === "active" && subscription?.tier === "exclusive");
+
   // Trial expired & no active sub — feature wall trigger.
   const isAccessLocked =
     !!subscription &&
@@ -159,6 +168,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       refresh,
       updateUserLocal,
       isPremium,
+      isExclusive,
       isAccessLocked,
       trialDaysLeft,
     }),
@@ -173,6 +183,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       refresh,
       updateUserLocal,
       isPremium,
+      isExclusive,
       isAccessLocked,
       trialDaysLeft,
     ],

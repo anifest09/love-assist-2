@@ -24,6 +24,12 @@ const ACTIONS: ActionCard[] = [
   { key: "suggest", title: "Smart Replies", subtitle: "Get tailored responses for any chat", icon: "chatbubbles", route: "/suggest", primary: true },
   { key: "screenshot", title: "Screenshot Reader", subtitle: "Upload a conversation, get reply ideas", icon: "scan", route: "/screenshot" },
   { key: "first", title: "First Message", subtitle: "Opener from bio screenshot or text", icon: "paper-plane", route: "/first-message" },
+  { key: "fixer", title: "Conversation Fixer", subtitle: "Rewrite a stalled chat so it lands", icon: "construct", route: "/conversation-fixer" },
+];
+
+const EXCLUSIVE_ACTIONS: ActionCard[] = [
+  { key: "ig-story", title: "Instagram Story Reply", subtitle: "Generate engaging first DMs from any Story", icon: "logo-instagram", route: "/ig-story" },
+  { key: "social-comment", title: "Smart Comment Maker", subtitle: "TikTok & IG comments — Funny, Flirty, Viral, Gen Z", icon: "logo-tiktok", route: "/social-comment" },
 ];
 
 function greeting(): string {
@@ -114,6 +120,34 @@ export default function HomeTab() {
             </Animated.View>
           );
         })}
+
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionLabel}>EXCLUSIVE TOOLS</Text>
+          <View style={styles.dot} />
+          <Text style={styles.sectionHint}>For social engagement</Text>
+        </View>
+
+        {EXCLUSIVE_ACTIONS.map((a, i) => (
+          <Animated.View key={a.key} entering={FadeInDown.delay(i * 70).springify()}>
+            <TouchableOpacity activeOpacity={0.92} onPress={() => tap(a.route)} style={[styles.card, SHADOWS.soft]} testID={`home-action-${a.key}`}>
+              <View style={[styles.cardIcon, { backgroundColor: "rgba(236,72,153,0.12)" }]}>
+                <Ionicons name={a.icon} size={20} color={COLORS.neonPink} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <Text style={styles.cardTitle}>{a.title}</Text>
+                  <View style={styles.exclusivePill}>
+                    <Ionicons name="flame" size={8} color="#0A0A0F" />
+                    <Text style={styles.exclusivePillText}>EXCLUSIVE</Text>
+                  </View>
+                </View>
+                <Text style={styles.cardSub}>{a.subtitle}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          </Animated.View>
+        ))}
+
 
         <View style={styles.sectionRow}>
           <Text style={styles.sectionLabel}>WHY LOVEASSIST</Text>
@@ -236,4 +270,14 @@ const styles = StyleSheet.create({
   },
   tipTitle: { fontFamily: FONTS.bodyBold, fontSize: 13, color: COLORS.textPrimary, marginBottom: 2 },
   tipText: { fontFamily: FONTS.body, fontSize: 12, color: COLORS.textSecondary, lineHeight: 18 },
+  exclusivePill: {
+    flexDirection: "row", alignItems: "center", gap: 3,
+    paddingHorizontal: 6, paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.neonPink,
+  },
+  exclusivePillText: {
+    fontFamily: FONTS.bodyHeavy, fontSize: 8,
+    color: "#0A0A0F", letterSpacing: 1,
+  },
 });

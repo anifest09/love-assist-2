@@ -76,6 +76,13 @@ export default function PremiumPaywall() {
     ref: string;
   }>({ visible: false, url: null, simulated: false, gateway: "razorpay", ref: "" });
 
+  // Two-tier plan selector. "exclusive" is the headline tier (includes IG + TikTok).
+  const [selectedPlan, setSelectedPlan] = useState<"premium" | "exclusive">("exclusive");
+  const [plans, setPlans] = useState<{
+    premium: { price: number; name: string; features: string[]; tagline: string };
+    exclusive: { price: number; name: string; features: string[]; tagline: string };
+  } | null>(null);
+
   const status = subscription?.status ?? "none";
   const isPremium = status === "active";
   const isTrial = status === "trialing";
@@ -120,8 +127,31 @@ export default function PremiumPaywall() {
   }));
 
   useEffect(() => {
-    api.pricing().then((p) => setPrice(p.price)).catch(() => {});
+    api.pricing()
+      .then((p) => {
+        setPrice(p.price);
+        if (p.plans) {
+          setPlans({
+            premium: {
+              price: p.plans.premium.price,
+              name: p.plans.premium.name,
+              features: p.plans.premium.features,
+              tagline: p.plans.premium.tagline,
+            },
+            exclusive: {
+              price: p.plans.exclusive.price,
+              name: p.plans.exclusive.name,
+              features: p.plans.exclusive.features,
+              tagline: p.plans.exclusive.tagline,
+            },
+          });
+        }
+      })
+      .catch((e) => console.debug("pricing fetch failed", e));
   }, []);
+
+  // The displayed price always reflects the currently selected plan.
+  const displayPrice = plans ? plans[selectedPlan].price : price;
 
   const onPrimaryCTA = async () => {
     if (isPremium) return;
@@ -145,7 +175,7 @@ export default function PremiumPaywall() {
     setBusy("razorpay"); setMsg(null); setMsgError(false);
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("silent", e); }
     try {
-      const res = await api.razorpayCreate({});
+      const res = await api.razorpayCreate({ plan: selectedPlan });
       setPay({ visible: true, url: res.short_url, simulated: res.simulated, gateway: "razorpay", ref: res.payment_link_id });
     } catch (e: any) {
       setMsg(e?.message ?? "Razorpay error"); setMsgError(true);
@@ -156,7 +186,7 @@ export default function PremiumPaywall() {
     setBusy("paypal"); setMsg(null); setMsgError(false);
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch (e) { console.debug("silent", e); }
     try {
-      const res = await api.paypalCreate({});
+      const res = await api.paypalCreate({ plan: selectedPlan });
       setPay({ visible: true, url: res.approve_url, simulated: res.simulated, gateway: "paypal", ref: res.order_id });
     } catch (e: any) {
       setMsg(e?.message ?? "PayPal error"); setMsgError(true);
@@ -284,17 +314,70 @@ export default function PremiumPaywall() {
                 Every feature unlocked. Cancel anytime.
               </Text>
 
+              {/* Two-plan selector. Theme + colors match existing dark/violet sheet. */}
+              {plans && !isPremium && (
+                <View style={styles.planRow} testID="paywall-plan-selector">
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => setSelectedPlan("premium")}
+                    style={[styles.planCard, selectedPlan === "premium" && styles.planCardActive]}
+                    testID="paywall-plan-premium"
+                  >
+                    <View style={styles.planHeaderRow}>
+                      <Text style={styles.planName}>{plans.premium.name}</Text>
+                      {selectedPlan === "premium" && (
+                        <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
+                      )}
+                    </View>
+                    <View style={styles.planPriceRow}>
+                      <Text style={styles.planPrice}>${plans.premium.price.toFixed(2)}</Text>
+                      <Text style={styles.planPriceUnit}>/mo</Text>
+                    </View>
+                    <Text style={styles.planTagline} numberOfLines={2}>
+                      {plans.premium.tagline}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => setSelectedPlan("exclusive")}
+                    style={[styles.planCard, selectedPlan === "exclusive" && styles.planCardActive]}
+                    testID="paywall-plan-exclusive"
+                  >
+                    <View style={styles.planBestPill}>
+                      <Ionicons name="flame" size={9} color="#0A0A0F" />
+                      <Text style={styles.planBestPillText}>EXCLUSIVE</Text>
+                    </View>
+                    <View style={styles.planHeaderRow}>
+                      <Text style={styles.planName}>{plans.exclusive.name}</Text>
+                      {selectedPlan === "exclusive" && (
+                        <Ionicons name="checkmark-circle" size={14} color={COLORS.neonPink} />
+                      )}
+                    </View>
+                    <View style={styles.planPriceRow}>
+                      <Text style={styles.planPrice}>${plans.exclusive.price.toFixed(2)}</Text>
+                      <Text style={styles.planPriceUnit}>/mo</Text>
+                    </View>
+                    <Text style={styles.planTagline} numberOfLines={2}>
+                      {plans.exclusive.tagline}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* Price row */}
               <View style={styles.priceRow}>
-                <Text style={styles.priceAmount}>${price.toFixed(2)}</Text>
+                <Text style={styles.priceAmount}>${displayPrice.toFixed(2)}</Text>
                 <View style={{ marginLeft: 8 }}>
                   <Text style={styles.pricePer}>per month</Text>
-                  <Text style={styles.priceFootnote}>billed monthly</Text>
+                  <Text style={styles.priceFootnote}>
+                    {selectedPlan === "exclusive" ? "Exclusive · billed monthly" : "Premium · billed monthly"}
+                  </Text>
                 </View>
                 <View style={{ flex: 1 }} />
                 <View style={styles.bestBadge}>
                   <Ionicons name="diamond" size={10} color="#0A0A0F" />
-                  <Text style={styles.bestBadgeText}>BEST VALUE</Text>
+                  <Text style={styles.bestBadgeText}>{selectedPlan === "exclusive" ? "BEST VALUE" : "STARTER"}</Text>
                 </View>
               </View>
 
@@ -334,7 +417,7 @@ export default function PremiumPaywall() {
                   <View style={styles.timelineLine} />
                   <TimelineStep
                     icon="card"
-                    title={`Day 7 · $${price.toFixed(2)}/mo`}
+                    title={`Day 7 · $${displayPrice.toFixed(2)}/mo`}
                     desc="Cancel anytime — keep access until period ends"
                   />
                 </View>
@@ -376,10 +459,10 @@ export default function PremiumPaywall() {
                     <>
                       <Text style={styles.ctaBlackText}>
                         {isTrial
-                          ? `Upgrade · $${price.toFixed(2)}/mo`
+                          ? `Upgrade · $${displayPrice.toFixed(2)}/mo`
                           : trialOn
                             ? "Start 7-day free trial"
-                            : `Subscribe · $${price.toFixed(2)}/mo`}
+                            : `Subscribe · $${displayPrice.toFixed(2)}/mo`}
                       </Text>
                       <View style={styles.ctaArrow}>
                         <Ionicons name="arrow-forward" size={16} color="#FFFFFF" />
@@ -807,5 +890,76 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
     fontFamily: FONTS.bodyBold, fontSize: 11,
     color: COLORS.neonPink, letterSpacing: 0.5,
+  },
+
+  // ===== Plan picker (Premium / Exclusive) — matches existing dark glass theme =====
+  planRow: {
+    flexDirection: "row",
+    gap: SPACING.sm,
+    marginTop: SPACING.lg,
+    marginBottom: SPACING.md,
+  },
+  planCard: {
+    flex: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
+    borderRadius: RADIUS.lg,
+    backgroundColor: "rgba(255,255,255,0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+    minHeight: 110,
+  },
+  planCardActive: {
+    backgroundColor: "rgba(236,72,153,0.12)",
+    borderColor: "rgba(236,72,153,0.55)",
+  },
+  planBestPill: {
+    position: "absolute",
+    top: -8,
+    right: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.neonPink,
+  },
+  planBestPillText: {
+    fontFamily: FONTS.bodyHeavy,
+    fontSize: 8,
+    color: "#0A0A0F",
+    letterSpacing: 1,
+  },
+  planHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  planName: {
+    fontFamily: FONTS.bodyBold,
+    fontSize: 13,
+    color: "#FFFFFF",
+    letterSpacing: 0.2,
+  },
+  planPriceRow: { flexDirection: "row", alignItems: "baseline", gap: 3 },
+  planPrice: {
+    fontFamily: FONTS.display,
+    fontSize: 22,
+    color: "#FFFFFF",
+    letterSpacing: -0.5,
+  },
+  planPriceUnit: {
+    fontFamily: FONTS.bodyMedium,
+    fontSize: 11,
+    color: "rgba(255,255,255,0.55)",
+  },
+  planTagline: {
+    fontFamily: FONTS.body,
+    fontSize: 11,
+    color: "rgba(255,255,255,0.65)",
+    lineHeight: 15,
+    marginTop: 4,
   },
 });

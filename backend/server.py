@@ -107,13 +107,39 @@ class TranslateRequest(BaseModel):
 
 
 class CreatePaymentRequest(BaseModel):
-    plan: str = "monthly_premium"
+    # Accept both legacy ("monthly_premium") and new ("premium"/"exclusive") values.
+    plan: str = "exclusive"
     return_url: Optional[str] = None
     cancel_url: Optional[str] = None
 
 
 class CapturePayPalRequest(BaseModel):
     order_id: str
+    plan: str = "exclusive"
+
+
+class ConversationFixerRequest(BaseModel):
+    conversation: str
+    goal: str = "make it more engaging"
+    mode: Literal["normal", "flirty", "exclusive"] = "normal"
+    language: str = "en"
+
+
+class IGStoryReplyRequest(BaseModel):
+    image_base64: Optional[str] = None
+    caption: Optional[str] = None
+    mode: Literal["normal", "flirty", "exclusive"] = "normal"
+    language: str = "en"
+    count: int = 4
+
+
+class SocialCommentRequest(BaseModel):
+    url: Optional[str] = None
+    caption: Optional[str] = None
+    image_base64: Optional[str] = None
+    style: Literal["funny", "flirty", "viral", "supportive", "genz"] = "funny"
+    language: str = "en"
+    count: int = 4
 
 
 
@@ -185,7 +211,7 @@ async def record_login_event(user_id: str, email: str, method: str) -> None:
 async def get_subscription(user_id: str) -> dict:
     sub = await db.subscriptions.find_one({"user_id": user_id}, {"_id": 0})
     if not sub:
-        return {"user_id": user_id, "status": "none", "mode": "none",
+        return {"user_id": user_id, "status": "none", "tier": "none", "mode": "none",
                 "trial_end": None, "premium_until": None}
     end = _aware(sub.get("premium_until") or sub.get("trial_end"))
     now = datetime.now(timezone.utc)
@@ -194,6 +220,10 @@ async def get_subscription(user_id: str) -> dict:
             {"user_id": user_id}, {"$set": {"status": "expired"}}
         )
         sub["status"] = "expired"
+    # Legacy subs (created before two-tier launch) default to "exclusive"
+    # because they were paying the $7.60 price.
+    if "tier" not in sub:
+        sub["tier"] = "exclusive" if sub.get("status") in ("trialing", "active") else "none"
     # Normalize datetime to iso strings for response
     for k in ("trial_end", "premium_until", "created_at", "updated_at"):
         if sub.get(k) and isinstance(sub[k], datetime):
@@ -796,12 +826,36 @@ async def call_llm_with_fallback(
 
 
 async def require_mode_access(user: dict, mode: str):
+    """Gate the 'exclusive' AI tone to active subscribers (any tier).
+    Trial users are treated as Exclusive-equivalent for tone, since trial is the
+    upgrade funnel for either plan.
+    """
     if mode == "exclusive":
         sub = await get_subscription(user["user_id"])
         if sub.get("status") not in ("trialing", "active"):
             raise HTTPException(
                 status_code=402, detail="Exclusive mode requires an active trial or premium"
             )
+
+
+async def require_exclusive_tier(user: dict):
+    """Gate IG Story + TikTok/IG Smart Comments to the Exclusive tier only.
+    Trialing users get full Exclusive access during their trial.
+    """
+    sub = await get_subscription(user["user_id"])
+    status = sub.get("status")
+    tier = sub.get("tier")
+    if status == "trialing":
+        return  # trial users get the full taste of Exclusive
+    if status == "active" and tier == "exclusive":
+        return
+    raise HTTPException(
+        status_code=402,
+        detail={
+            "code": "EXCLUSIVE_REQUIRED",
+            "message": "This is an Exclusive feature. Upgrade to the $7.60/mo plan to unlock Instagram & TikTok tools.",
+        },
+    )
 
 
 @api_router.post("/ai/suggestions")
@@ -980,6 +1034,229 @@ async def ai_first_message_from_bio(
         )
 
 
+# ===================== Conversation Fixer (Premium tier) =====================
+@api_router.post("/ai/conversation-fixer")
+async def ai_conversation_fixer(
+    req: ConversationFixerRequest, authorization: Optional[str] = Header(None)
+):
+    """Rewrite an awkward or stalled conversation to be more engaging.
+    Available to any active subscriber (Premium tier or higher) and to trial users.
+    """
+    user = await get_user_from_token(authorization)
+    sub = await get_subscription(user["user_id"])
+    if sub.get("status") not in ("trialing", "active"):
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "PREMIUM_REQUIRED",
+                "message": "Conversation Fixer is a paid feature. Start your 7-day free trial or upgrade.",
+            },
+        )
+    await require_mode_access(user, req.mode)
+    if not (req.conversation or "").strip():
+        raise HTTPException(status_code=400, detail="conversation required")
+    lang_name = LANG_NAMES.get(req.language, "English")
+    sys_msg = (
+        f"You are LoveAssist's Conversation Fixer. You rewrite the user's NEXT-TURN "
+        f"reply in an awkward/stalled chat so it lands well and re-opens the dialogue. "
+        f"Tone: {MODE_INSTRUCTIONS.get(req.mode, MODE_INSTRUCTIONS['normal'])} "
+        f"Goal of the rewrite: {req.goal}. "
+        f"Language: write in {lang_name}. "
+        f"SAFETY: No nudity / sexual content / minors. If the chat is explicit, return "
+        f'["{SAFETY_BLOCK_TOKEN}"]. '
+        "Return ONLY a JSON array of 3 reply rewrites the user could send. "
+        "Each rewrite is one short message (1–3 sentences)."
+    )
+    user_text = (
+        f"Here is the conversation so far (mine vs theirs, latest at bottom):\n\n{req.conversation}\n\n"
+        f"Rewrite my next message 3 different ways to: {req.goal}."
+    )
+    try:
+        text = await call_llm_with_fallback(sys_msg, user_text)
+        suggestions = parse_json_list(text)[:3]
+        if check_safety_block(suggestions):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "SAFETY_BLOCKED",
+                    "message": "This conversation appears to contain explicit content, which LoveAssist won't help rewrite.",
+                },
+            )
+        return {"suggestions": suggestions}
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("AI conversation-fixer error")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "AI_UNAVAILABLE",
+                "message": "Couldn't rewrite that right now. Please try again shortly.",
+            },
+        )
+
+
+# ===================== Instagram Story Reply (Exclusive tier) =====================
+@api_router.post("/ai/ig-story-reply")
+async def ai_ig_story_reply(
+    req: IGStoryReplyRequest, authorization: Optional[str] = Header(None)
+):
+    """Generate first replies to an Instagram Story. Exclusive tier only."""
+    user = await get_user_from_token(authorization)
+    await require_exclusive_tier(user)
+    if not (req.image_base64 or req.caption):
+        raise HTTPException(status_code=400, detail="image_base64 or caption required")
+    await require_mode_access(user, req.mode)
+    lang_name = LANG_NAMES.get(req.language, "English")
+    sys_msg = (
+        "You are LoveAssist's Instagram Story Reply Assistant. You craft genuine, "
+        "engaging first DM replies to someone's Instagram Story. "
+        f"Tone: {MODE_INSTRUCTIONS.get(req.mode, MODE_INSTRUCTIONS['normal'])} "
+        f"Language: {lang_name}. "
+        "Rules: Reference what's actually shown — never generic. Keep it short "
+        "(1–2 sentences), easy to reply to, never creepy, never commenting on body/looks. "
+        f'SAFETY: explicit/nudity/minor content -> ["{SAFETY_BLOCK_TOKEN}"]. '
+        f"Return ONLY a JSON array of {req.count} distinct reply messages."
+    )
+    b64 = req.image_base64 or ""
+    if "," in b64 and b64.startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+    user_text = (
+        f"Here's the Instagram Story (image attached: {'yes' if b64 else 'no'}).\n"
+        f"Caption / story text the user typed: {req.caption or '(none)'}\n\n"
+        f"Generate {req.count} reply DMs I could send."
+    )
+    try:
+        text = await call_llm_with_fallback(sys_msg, user_text, image_b64=b64 or None)
+        suggestions = parse_json_list(text)[: req.count]
+        if check_safety_block(suggestions):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "SAFETY_BLOCKED",
+                    "message": "This Story appears to contain explicit content. LoveAssist won't generate replies for it.",
+                },
+            )
+        return {"suggestions": suggestions}
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("AI IG-story-reply error")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "AI_UNAVAILABLE",
+                "message": "Couldn't read that Story right now. Please try again shortly.",
+            },
+        )
+
+
+# ===================== Social Smart Comment Maker (Exclusive tier) =====================
+COMMENT_STYLE_INSTRUCTIONS = {
+    "funny": "Witty, lighthearted, observational. Make people smile, no try-hard memes.",
+    "flirty": "Playful, charming, tasteful flirt. Subtle, never crude.",
+    "viral": "Punchy, opinionated, screenshot-worthy. Strong hook in 1 line.",
+    "supportive": "Warm, encouraging, specific praise. Feels personal, not generic.",
+    "genz": "Casual Gen-Z energy — lowercase, irony-friendly, current slang, no boomer phrasing.",
+}
+
+
+async def _fetch_public_url_preview(url: str) -> str:
+    """Best-effort fetch of a public TikTok/Instagram URL to extract its OG meta.
+    Returns a short text summary the LLM can use. Never raises — returns "" on failure.
+    """
+    if not url:
+        return ""
+    try:
+        async with httpx.AsyncClient(
+            timeout=8.0,
+            follow_redirects=True,
+            headers={
+                "User-Agent": "Mozilla/5.0 (compatible; LoveAssistBot/1.0)",
+            },
+        ) as http:
+            r = await http.get(url)
+            if r.status_code >= 400:
+                return ""
+            html = r.text
+        # Extract title + og:description + og:title using simple regex (no bs4 dependency).
+        bits = []
+        for pat in (
+            r'<meta[^>]+property=["\']og:title["\'][^>]+content=["\']([^"\']+)["\']',
+            r'<meta[^>]+property=["\']og:description["\'][^>]+content=["\']([^"\']+)["\']',
+            r'<meta[^>]+name=["\']description["\'][^>]+content=["\']([^"\']+)["\']',
+            r"<title>([^<]+)</title>",
+        ):
+            m = re.search(pat, html, re.IGNORECASE)
+            if m:
+                bits.append(m.group(1).strip())
+        return " | ".join(dict.fromkeys(bits))[:1200]
+    except Exception:
+        logging.debug("URL preview fetch failed (non-fatal)", exc_info=True)
+        return ""
+
+
+@api_router.post("/ai/social-comment")
+async def ai_social_comment(
+    req: SocialCommentRequest, authorization: Optional[str] = Header(None)
+):
+    """Smart comment generator for TikTok / Instagram posts. Exclusive tier only."""
+    user = await get_user_from_token(authorization)
+    await require_exclusive_tier(user)
+    if not (req.url or req.caption or req.image_base64):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide at least one of: url, caption, image_base64",
+        )
+    lang_name = LANG_NAMES.get(req.language, "English")
+    style_desc = COMMENT_STYLE_INSTRUCTIONS.get(req.style, COMMENT_STYLE_INSTRUCTIONS["funny"])
+    sys_msg = (
+        "You are LoveAssist's Smart Comment Maker for TikTok and Instagram posts. "
+        "You generate scroll-stopping comments that boost engagement and feel authentic. "
+        f"Comment style: {req.style.upper()} — {style_desc} "
+        f"Language: {lang_name}. "
+        "Rules: Reference what's actually in the post, keep it 1 sentence, "
+        "use natural casing for the chosen style, no hashtags unless they're part of the joke, "
+        "never mean-spirited, never commenting on body/appearance. "
+        f'SAFETY: explicit/nudity/minor content -> ["{SAFETY_BLOCK_TOKEN}"]. '
+        f"Return ONLY a JSON array of {req.count} distinct comments."
+    )
+    url_preview = await _fetch_public_url_preview(req.url or "")
+    b64 = req.image_base64 or ""
+    if "," in b64 and b64.startswith("data:"):
+        b64 = b64.split(",", 1)[1]
+    user_text = (
+        f"Post URL: {req.url or '(none)'}\n"
+        f"URL preview (auto-extracted): {url_preview or '(none)'}\n"
+        f"Caption / context the user pasted: {req.caption or '(none)'}\n"
+        f"Screenshot attached: {'yes' if b64 else 'no'}\n\n"
+        f"Generate {req.count} {req.style} comments."
+    )
+    try:
+        text = await call_llm_with_fallback(sys_msg, user_text, image_b64=b64 or None)
+        suggestions = parse_json_list(text)[: req.count]
+        if check_safety_block(suggestions):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "SAFETY_BLOCKED",
+                    "message": "This post appears to contain explicit content. LoveAssist won't generate comments for it.",
+                },
+            )
+        return {"suggestions": suggestions, "style": req.style}
+    except HTTPException:
+        raise
+    except Exception:
+        logging.exception("AI social-comment error")
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "AI_UNAVAILABLE",
+                "message": "Couldn't analyse that post right now. Please try again shortly.",
+            },
+        )
+
+
 # ===================== Translate =====================
 def build_translate_system(target_lang_name: str, preserve_tone: bool) -> str:
     return (
@@ -1047,7 +1324,14 @@ async def ai_translate(
 
 
 # ===================== Payments =====================
-PREMIUM_USD_PRICE = float(os.environ.get("PREMIUM_USD_PRICE", "7.60"))
+# Two-tier plan structure:
+#   premium  ($5.00): chat-assistant features (replies, first-message, screenshot, fixer)
+#   exclusive ($7.60): everything in premium + IG Story + TikTok/IG smart comments + Exclusive AI mode
+PLAN_PRICES = {
+    "premium": float(os.environ.get("PREMIUM_USD_PRICE", "5.00")),
+    "exclusive": float(os.environ.get("EXCLUSIVE_USD_PRICE", "7.60")),
+}
+PREMIUM_USD_PRICE = PLAN_PRICES["exclusive"]  # kept for backwards-compat
 RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
 RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
 PAYPAL_CLIENT_ID = os.environ.get("PAYPAL_CLIENT_ID", "")
@@ -1066,7 +1350,25 @@ def _is_placeholder(v: str) -> bool:
     return "placeholder" in v.lower()
 
 
-async def activate_premium_for(user_id: str, gateway: str, ref: str, days: int = 30):
+def _resolve_tier(plan: Optional[str]) -> str:
+    """Map any plan string to a canonical tier name.
+    - 'premium' -> 'premium' ($5)
+    - anything else (incl. 'monthly_premium', 'exclusive', None) -> 'exclusive' ($7.60)
+    """
+    p = (plan or "").lower().strip()
+    if p == "premium":
+        return "premium"
+    return "exclusive"
+
+
+def _price_for(plan: Optional[str]) -> float:
+    return PLAN_PRICES[_resolve_tier(plan)]
+
+
+async def activate_premium_for(user_id: str, gateway: str, ref: str, days: int = 30, tier: str = "exclusive"):
+    """Activate a paid subscription. tier='premium' (chat only) or 'exclusive' (incl. social tools)."""
+    if tier not in PLAN_PRICES:
+        tier = "exclusive"
     now = datetime.now(timezone.utc)
     premium_until = now + timedelta(days=days)
     await db.subscriptions.update_one(
@@ -1075,6 +1377,7 @@ async def activate_premium_for(user_id: str, gateway: str, ref: str, days: int =
             "$set": {
                 "user_id": user_id,
                 "status": "active",
+                "tier": tier,
                 "mode": gateway,
                 "premium_until": premium_until,
                 "updated_at": now,
@@ -1088,7 +1391,8 @@ async def activate_premium_for(user_id: str, gateway: str, ref: str, days: int =
             "user_id": user_id,
             "gateway": gateway,
             "ref": ref,
-            "amount_usd": PREMIUM_USD_PRICE,
+            "tier": tier,
+            "amount_usd": PLAN_PRICES[tier],
             "created_at": now,
         }
     )
@@ -1100,6 +1404,8 @@ async def razorpay_create_link(
     req: CreatePaymentRequest, authorization: Optional[str] = Header(None)
 ):
     user = await get_user_from_token(authorization)
+    tier = _resolve_tier(req.plan)
+    price = _price_for(req.plan)
     if _is_placeholder(RAZORPAY_KEY_ID) or _is_placeholder(RAZORPAY_KEY_SECRET):
         # Sandbox/sim mode — mirrors PayPal's simulated checkout flow.
         ref = f"sim_rzp_{uuid.uuid4().hex[:10]}"
@@ -1109,7 +1415,8 @@ async def razorpay_create_link(
                 "gateway": "razorpay",
                 "ref": ref,
                 "status": "simulated_pending",
-                "amount_usd": PREMIUM_USD_PRICE,
+                "tier": tier,
+                "amount_usd": price,
                 "created_at": datetime.now(timezone.utc),
             }
         )
@@ -1117,23 +1424,24 @@ async def razorpay_create_link(
             "simulated": True,
             "payment_link_id": ref,
             "short_url": f"about:blank#simulated-razorpay-{ref}",
-            "amount_usd": PREMIUM_USD_PRICE,
+            "amount_usd": price,
+            "tier": tier,
             "message": "Razorpay credentials are placeholders. Live link will be created once you set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.",
         }
     # Razorpay charges in paise; we keep USD by default. Multiply by 100.
-    amount_paise = int(round(PREMIUM_USD_PRICE * 100))
+    amount_paise = int(round(price * 100))
     body = {
         "amount": amount_paise,
         "currency": "USD",
         "accept_partial": False,
-        "description": "LoveAssist AI Premium — Monthly",
+        "description": f"LoveAssist AI {tier.title()} — Monthly",
         "customer": {
             "name": user.get("name", "LoveAssist User"),
             "email": user.get("email", ""),
         },
         "notify": {"sms": False, "email": True},
         "reminder_enable": False,
-        "notes": {"user_id": user["user_id"], "plan": req.plan},
+        "notes": {"user_id": user["user_id"], "plan": req.plan, "tier": tier},
         "callback_url": req.return_url or "https://example.com/payment-success",
         "callback_method": "get",
     }
@@ -1153,7 +1461,8 @@ async def razorpay_create_link(
                 "gateway": "razorpay",
                 "ref": data.get("id"),
                 "status": data.get("status", "created"),
-                "amount_usd": PREMIUM_USD_PRICE,
+                "tier": tier,
+                "amount_usd": price,
                 "created_at": datetime.now(timezone.utc),
             }
         )
@@ -1161,7 +1470,8 @@ async def razorpay_create_link(
             "simulated": False,
             "payment_link_id": data.get("id"),
             "short_url": data.get("short_url"),
-            "amount_usd": PREMIUM_USD_PRICE,
+            "amount_usd": price,
+            "tier": tier,
         }
     except HTTPException:
         raise
@@ -1175,8 +1485,13 @@ async def razorpay_verify(
     payment_link_id: str, authorization: Optional[str] = Header(None)
 ):
     user = await get_user_from_token(authorization)
+    # Look up the payment record to find which tier was purchased.
+    pay_record = await db.payments.find_one(
+        {"user_id": user["user_id"], "ref": payment_link_id}, {"_id": 0}
+    )
+    tier = (pay_record or {}).get("tier") or "exclusive"
     if payment_link_id.startswith("sim_rzp_"):
-        await activate_premium_for(user["user_id"], "razorpay_simulated", payment_link_id)
+        await activate_premium_for(user["user_id"], "razorpay_simulated", payment_link_id, tier=tier)
         return {
             "ok": True,
             "simulated": True,
@@ -1227,6 +1542,8 @@ async def paypal_create_order(
     req: CreatePaymentRequest, authorization: Optional[str] = Header(None)
 ):
     user = await get_user_from_token(authorization)
+    tier = _resolve_tier(req.plan)
+    price = _price_for(req.plan)
     if _is_placeholder(PAYPAL_CLIENT_ID) or _is_placeholder(PAYPAL_CLIENT_SECRET):
         ref = f"sim_pp_{uuid.uuid4().hex[:10]}"
         await db.payments.insert_one(
@@ -1235,7 +1552,8 @@ async def paypal_create_order(
                 "gateway": "paypal",
                 "ref": ref,
                 "status": "simulated_pending",
-                "amount_usd": PREMIUM_USD_PRICE,
+                "tier": tier,
+                "amount_usd": price,
                 "created_at": datetime.now(timezone.utc),
             }
         )
@@ -1243,7 +1561,8 @@ async def paypal_create_order(
             "simulated": True,
             "order_id": ref,
             "approve_url": f"about:blank#simulated-paypal-{ref}",
-            "amount_usd": PREMIUM_USD_PRICE,
+            "amount_usd": price,
+            "tier": tier,
             "message": "PayPal credentials are placeholders. Live order will be created once you set PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET in production env.",
         }
     token = await _paypal_token()
@@ -1252,8 +1571,8 @@ async def paypal_create_order(
         "purchase_units": [
             {
                 "reference_id": user["user_id"],
-                "description": "LoveAssist AI Premium — Monthly",
-                "amount": {"currency_code": "USD", "value": f"{PREMIUM_USD_PRICE:.2f}"},
+                "description": f"LoveAssist AI {tier.title()} — Monthly",
+                "amount": {"currency_code": "USD", "value": f"{price:.2f}"},
             }
         ],
         "application_context": {
@@ -1286,7 +1605,8 @@ async def paypal_create_order(
                 "gateway": "paypal",
                 "ref": data["id"],
                 "status": data.get("status", "CREATED"),
-                "amount_usd": PREMIUM_USD_PRICE,
+                "tier": tier,
+                "amount_usd": price,
                 "created_at": datetime.now(timezone.utc),
             }
         )
@@ -1294,7 +1614,8 @@ async def paypal_create_order(
             "simulated": False,
             "order_id": data["id"],
             "approve_url": approve_url,
-            "amount_usd": PREMIUM_USD_PRICE,
+            "amount_usd": price,
+            "tier": tier,
         }
     except HTTPException:
         raise
@@ -1309,8 +1630,13 @@ async def paypal_capture(
 ):
     user = await get_user_from_token(authorization)
     order_id = req.order_id
+    # Look up stored tier from the order record; fall back to request plan.
+    pay_record = await db.payments.find_one(
+        {"user_id": user["user_id"], "ref": order_id}, {"_id": 0}
+    )
+    tier = (pay_record or {}).get("tier") or _resolve_tier(req.plan)
     if order_id.startswith("sim_pp_"):
-        await activate_premium_for(user["user_id"], "paypal_simulated", order_id)
+        await activate_premium_for(user["user_id"], "paypal_simulated", order_id, tier=tier)
         return {
             "ok": True,
             "simulated": True,
@@ -1332,7 +1658,7 @@ async def paypal_capture(
             raise HTTPException(status_code=502, detail=f"PayPal capture error: {r.text}")
         data = r.json()
         if data.get("status") == "COMPLETED":
-            await activate_premium_for(user["user_id"], "paypal", order_id)
+            await activate_premium_for(user["user_id"], "paypal", order_id, tier=tier)
         return {
             "ok": data.get("status") == "COMPLETED",
             "status": data.get("status"),
@@ -1349,9 +1675,42 @@ async def paypal_capture(
 async def pricing():
     return {
         "currency": "USD",
+        # Backwards-compat top-level fields (existing tests).
         "price": PREMIUM_USD_PRICE,
         "plan": "monthly_premium",
         "trial_days": 7,
+        # New two-tier structure.
+        "plans": {
+            "premium": {
+                "price": PLAN_PRICES["premium"],
+                "tier": "premium",
+                "name": "Premium",
+                "tagline": "AI dating chat assistant",
+                "features": [
+                    "Smart AI Reply Suggestions",
+                    "First Message Generator",
+                    "Screenshot Analysis & Reply Ideas",
+                    "Conversation Fixer",
+                    "Flirty Mode",
+                    "Relationship Advice",
+                    "Unlimited AI Assistance",
+                    "Personalized Response Styles",
+                ],
+            },
+            "exclusive": {
+                "price": PLAN_PRICES["exclusive"],
+                "tier": "exclusive",
+                "name": "Exclusive",
+                "tagline": "Everything in Premium + Instagram & TikTok engagement tools",
+                "features": [
+                    "Everything in Premium",
+                    "Instagram Story Reply Assistant",
+                    "TikTok & Instagram Smart Comment Maker",
+                    "Content Analysis Engine",
+                    "Exclusive AI tone mode",
+                ],
+            },
+        },
         "gateways": {
             "razorpay": not _is_placeholder(RAZORPAY_KEY_ID),
             "paypal": not _is_placeholder(PAYPAL_CLIENT_ID),

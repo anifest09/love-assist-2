@@ -1,8 +1,7 @@
 // LoveAssist AI – API client
 import { storage } from "@/src/utils/storage";
 
-const BACKEND_URL =
-  process.env.EXPO_PUBLIC_BACKEND_URL ?? "";
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL ?? "";
 const API_BASE = `${BACKEND_URL}/api`;
 
 const TOKEN_KEY = "loveassist_session_token";
@@ -57,8 +56,18 @@ async function request<T = any>(
   return data as T;
 }
 
+export type PlanTier = "premium" | "exclusive";
+
+export type PricingPlan = {
+  price: number;
+  tier: PlanTier;
+  name: string;
+  tagline: string;
+  features: string[];
+};
+
 export const api = {
-  // Auth
+  // ============ Auth ============
   googleSession: (session_token: string) =>
     request<{ session_token: string; user: any }>(
       "/auth/google/session",
@@ -82,46 +91,22 @@ export const api = {
       { method: "POST", body: JSON.stringify(params) },
       false,
     ),
-  me: () =>
-    request<{ user: any; subscription: any }>("/auth/me", { method: "GET" }),
+  me: () => request<{ user: any; subscription: any }>("/auth/me", { method: "GET" }),
   logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
   deleteAccount: () =>
     request<{ ok: boolean }>("/auth/delete-account", { method: "DELETE" }),
-  adminStats: () =>
-    request<{
-      total_users: number;
-      signups_today: number;
-      signups_yesterday: number;
-      signups_week: number;
-      signups_month: number;
-      active_sessions: number;
-      premium_users: number;
-      trial_users: number;
-      login_methods: { google: number; apple: number };
-      recent_signups: Array<{
-        email?: string;
-        name?: string;
-        picture?: string;
-        created_at?: string;
-        subscription_status?: string;
-      }>;
-      daily_signups: Array<{ date: string; count: number }>;
-      generated_at: string;
-    }>("/admin/stats", { method: "GET" }),
 
-  // Subscription
+  // ============ Subscription ============
   subStatus: () =>
     request<{ subscription: any }>("/subscription/status", { method: "GET" }),
   startTrial: () =>
-    request<{ subscription: any }>("/subscription/start-trial", {
-      method: "POST",
-    }),
+    request<{ subscription: any }>("/subscription/start-trial", { method: "POST" }),
   upgrade: () =>
     request<{ subscription: any; message: string }>("/subscription/upgrade", {
       method: "POST",
     }),
 
-  // AI
+  // ============ AI ============
   suggestions: (body: {
     context: string;
     relationship: string;
@@ -166,8 +151,53 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  conversationFixer: (body: {
+    conversation: string;
+    goal?: string;
+    mode?: string;
+    language?: string;
+  }) =>
+    request<{ suggestions: string[] }>("/ai/conversation-fixer", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  igStoryReply: (body: {
+    image_base64?: string | null;
+    caption?: string | null;
+    mode?: string;
+    language?: string;
+    count?: number;
+  }) =>
+    request<{ suggestions: string[] }>("/ai/ig-story-reply", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  socialComment: (body: {
+    url?: string | null;
+    caption?: string | null;
+    image_base64?: string | null;
+    style: "funny" | "flirty" | "viral" | "supportive" | "genz";
+    language?: string;
+    count?: number;
+  }) =>
+    request<{ suggestions: string[]; style: string }>("/ai/social-comment", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 
-  // History
+  // ============ Translate ============
+  translate: (body: {
+    texts: string[];
+    target_language: string;
+    source_language?: string;
+    preserve_tone?: boolean;
+  }) =>
+    request<{ translations: string[]; target_language: string }>("/ai/translate", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  // ============ History ============
   saveHistory: (body: {
     kind: string;
     prompt_summary: string;
@@ -179,87 +209,61 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  listHistory: () =>
-    request<{ items: any[] }>("/history", { method: "GET" }),
+  listHistory: () => request<{ items: any[] }>("/history", { method: "GET" }),
   deleteHistory: (id: string) =>
     request<{ deleted: number }>(`/history/${id}`, { method: "DELETE" }),
 
-  // Settings
-  updateSettings: (body: {
-    preferred_language?: string;
-    default_mode?: string;
-  }) =>
+  // ============ Settings ============
+  updateSettings: (body: { preferred_language?: string; default_mode?: string }) =>
     request<{ user: any }>("/me/settings", {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
 
-  // Translate
-  translate: (body: {
-    texts: string[];
-    target_language: string;
-    source_language?: string;
-    preserve_tone?: boolean;
-  }) =>
-    request<{ translations: string[]; target_language: string }>(
-      "/ai/translate",
-      { method: "POST", body: JSON.stringify(body) },
-    ),
-
-  // Payments
+  // ============ Payments ============
   pricing: () =>
     request<{
       currency: string;
       price: number;
       plan: string;
       trial_days: number;
+      plans?: { premium: PricingPlan; exclusive: PricingPlan };
       gateways: { razorpay: boolean; paypal: boolean; any_simulated: boolean };
     }>("/payments/pricing", { method: "GET" }, false),
-  razorpayCreate: (body: {
-    return_url?: string;
-    cancel_url?: string;
-  } = {}) =>
+  razorpayCreate: (body: { plan?: PlanTier; return_url?: string; cancel_url?: string } = {}) =>
     request<{
       simulated: boolean;
       payment_link_id: string;
       short_url: string;
       amount_usd: number;
+      tier?: PlanTier;
       message?: string;
     }>("/payments/razorpay/create-link", {
       method: "POST",
-      body: JSON.stringify({ plan: "monthly_premium", ...body }),
+      body: JSON.stringify({ plan: body.plan ?? "exclusive", ...body }),
     }),
   razorpayVerify: (payment_link_id: string) =>
-    request<{
-      ok: boolean;
-      simulated?: boolean;
-      status?: string;
-      subscription: any;
-    }>(`/payments/razorpay/verify/${payment_link_id}`, { method: "POST" }),
-  paypalCreate: (body: {
-    return_url?: string;
-    cancel_url?: string;
-  } = {}) =>
+    request<{ ok: boolean; simulated?: boolean; status?: string; subscription: any }>(
+      `/payments/razorpay/verify/${payment_link_id}`,
+      { method: "POST" },
+    ),
+  paypalCreate: (body: { plan?: PlanTier; return_url?: string; cancel_url?: string } = {}) =>
     request<{
       simulated: boolean;
       order_id: string;
       approve_url: string;
       amount_usd: number;
+      tier?: PlanTier;
       message?: string;
     }>("/payments/paypal/create-order", {
       method: "POST",
-      body: JSON.stringify({ plan: "monthly_premium", ...body }),
+      body: JSON.stringify({ plan: body.plan ?? "exclusive", ...body }),
     }),
-  paypalCapture: (order_id: string) =>
-    request<{
-      ok: boolean;
-      simulated?: boolean;
-      status?: string;
-      subscription: any;
-    }>("/payments/paypal/capture", {
-      method: "POST",
-      body: JSON.stringify({ order_id }),
-    }),
+  paypalCapture: (order_id: string, plan: PlanTier = "exclusive") =>
+    request<{ ok: boolean; simulated?: boolean; status?: string; subscription: any }>(
+      "/payments/paypal/capture",
+      { method: "POST", body: JSON.stringify({ order_id, plan }) },
+    ),
 
   // ============ Admin ============
   adminStats: () =>
@@ -275,81 +279,6 @@ export const api = {
       logins_today: number;
       logins_week: number;
       logins_total: number;
-      login_methods: { google: number; apple: number };
-      recent_signups: Array<{
-        email?: string;
-        name?: string;
-        created_at?: string;
-        google_sub?: string;
-        apple_sub?: string;
-      }>;
-      daily_signups: Array<{ date: string; count: number }>;
-      daily_logins: Array<{ date: string; count: number }>;
-      generated_at: string;
-    }>("/admin/stats"),
-};  let data: any = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    data = { detail: text };
-  }
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    let code: string | undefined;
-    if (typeof data?.detail === "string") {
-      message = data.detail;
-    } else if (data?.detail && typeof data.detail === "object") {
-      message = data.detail.message ?? message;
-      code = data.detail.code;
-    }
-    const err: any = new Error(message);
-    err.status = res.status;
-    if (code) err.code = code;
-    throw err;
-  }
-  return data as T;
-}
-
-export const api = {
-  // Auth
-  googleSession: (session_token: string) =>
-    request<{ session_token: string; user: any }>(
-      "/auth/google/session",
-      { method: "POST", body: JSON.stringify({ session_token }) },
-      false,
-    ),
-  devLogin: (name: string, email: string) =>
-    request<{ session_token: string; user: any }>(
-      "/auth/dev-login",
-      { method: "POST", body: JSON.stringify({ name, email }) },
-      false,
-    ),
-  appleSignIn: (params: {
-    identity_token: string;
-    nonce?: string | null;
-    full_name?: { givenName?: string | null; familyName?: string | null } | null;
-    email?: string | null;
-  }) =>
-    request<{ session_token: string; user: any }>(
-      "/auth/apple",
-      { method: "POST", body: JSON.stringify(params) },
-      false,
-    ),
-  me: () =>
-    request<{ user: any; subscription: any }>("/auth/me", { method: "GET" }),
-  logout: () => request<{ ok: boolean }>("/auth/logout", { method: "POST" }),
-  deleteAccount: () =>
-    request<{ ok: boolean }>("/auth/delete-account", { method: "DELETE" }),
-  adminStats: () =>
-    request<{
-      total_users: number;
-      signups_today: number;
-      signups_yesterday: number;
-      signups_week: number;
-      signups_month: number;
-      active_sessions: number;
-      premium_users: number;
-      trial_users: number;
       login_methods: { google: number; apple: number };
       recent_signups: Array<{
         email?: string;
@@ -357,184 +286,6 @@ export const api = {
         picture?: string;
         created_at?: string;
         subscription_status?: string;
-      }>;
-      daily_signups: Array<{ date: string; count: number }>;
-      generated_at: string;
-    }>("/admin/stats", { method: "GET" }),
-
-  // Subscription
-  subStatus: () =>
-    request<{ subscription: any }>("/subscription/status", { method: "GET" }),
-  startTrial: () =>
-    request<{ subscription: any }>("/subscription/start-trial", {
-      method: "POST",
-    }),
-  upgrade: () =>
-    request<{ subscription: any; message: string }>("/subscription/upgrade", {
-      method: "POST",
-    }),
-
-  // AI
-  suggestions: (body: {
-    context: string;
-    relationship: string;
-    mode: string;
-    language: string;
-    count?: number;
-  }) =>
-    request<{ suggestions: string[] }>("/ai/suggestions", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  firstMessage: (body: {
-    about_person: string;
-    context?: string;
-    mode: string;
-    language: string;
-    count?: number;
-  }) =>
-    request<{ suggestions: string[] }>("/ai/first-message", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  screenshot: (body: {
-    image_base64: string;
-    mode: string;
-    language: string;
-    count?: number;
-    extra_context?: string;
-  }) =>
-    request<{ suggestions: string[] }>("/ai/screenshot", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  firstMessageFromBio: (body: {
-    image_base64: string;
-    mode: string;
-    language: string;
-    count?: number;
-    extra_context?: string;
-  }) =>
-    request<{ suggestions: string[] }>("/ai/first-message-from-bio", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-
-  // History
-  saveHistory: (body: {
-    kind: string;
-    prompt_summary: string;
-    suggestions: string[];
-    mode: string;
-    language: string;
-  }) =>
-    request<{ item: any }>("/history", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  listHistory: () =>
-    request<{ items: any[] }>("/history", { method: "GET" }),
-  deleteHistory: (id: string) =>
-    request<{ deleted: number }>(`/history/${id}`, { method: "DELETE" }),
-
-  // Settings
-  updateSettings: (body: {
-    preferred_language?: string;
-    default_mode?: string;
-  }) =>
-    request<{ user: any }>("/me/settings", {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    }),
-
-  // Translate
-  translate: (body: {
-    texts: string[];
-    target_language: string;
-    source_language?: string;
-    preserve_tone?: boolean;
-  }) =>
-    request<{ translations: string[]; target_language: string }>(
-      "/ai/translate",
-      { method: "POST", body: JSON.stringify(body) },
-    ),
-
-  // Payments
-  pricing: () =>
-    request<{
-      currency: string;
-      price: number;
-      plan: string;
-      trial_days: number;
-      gateways: { razorpay: boolean; paypal: boolean; any_simulated: boolean };
-    }>("/payments/pricing", { method: "GET" }, false),
-  razorpayCreate: (body: {
-    return_url?: string;
-    cancel_url?: string;
-  } = {}) =>
-    request<{
-      simulated: boolean;
-      payment_link_id: string;
-      short_url: string;
-      amount_usd: number;
-      message?: string;
-    }>("/payments/razorpay/create-link", {
-      method: "POST",
-      body: JSON.stringify({ plan: "monthly_premium", ...body }),
-    }),
-  razorpayVerify: (payment_link_id: string) =>
-    request<{
-      ok: boolean;
-      simulated?: boolean;
-      status?: string;
-      subscription: any;
-    }>(`/payments/razorpay/verify/${payment_link_id}`, { method: "POST" }),
-  paypalCreate: (body: {
-    return_url?: string;
-    cancel_url?: string;
-  } = {}) =>
-    request<{
-      simulated: boolean;
-      order_id: string;
-      approve_url: string;
-      amount_usd: number;
-      message?: string;
-    }>("/payments/paypal/create-order", {
-      method: "POST",
-      body: JSON.stringify({ plan: "monthly_premium", ...body }),
-    }),
-  paypalCapture: (order_id: string) =>
-    request<{
-      ok: boolean;
-      simulated?: boolean;
-      status?: string;
-      subscription: any;
-    }>("/payments/paypal/capture", {
-      method: "POST",
-      body: JSON.stringify({ order_id }),
-    }),
-
-  // ============ Admin ============
-  adminStats: () =>
-    request<{
-      total_users: number;
-      signups_today: number;
-      signups_yesterday: number;
-      signups_week: number;
-      signups_month: number;
-      active_sessions: number;
-      premium_users: number;
-      trial_users: number;
-      logins_today: number;
-      logins_week: number;
-      logins_total: number;
-      login_methods: { google: number; apple: number };
-      recent_signups: Array<{
-        email?: string;
-        name?: string;
-        created_at?: string;
-        google_sub?: string;
-        apple_sub?: string;
       }>;
       daily_signups: Array<{ date: string; count: number }>;
       daily_logins: Array<{ date: string; count: number }>;
