@@ -1510,7 +1510,7 @@ async def razorpay_verify(
         data = r.json()
         status = data.get("status")
         if status == "paid":
-            await activate_premium_for(user["user_id"], "razorpay", payment_link_id)
+            await activate_premium_for(user["user_id"], "razorpay", payment_link_id, tier=tier)
         return {
             "ok": status == "paid",
             "status": status,
